@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SignalR Market Tracker</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #1a1a2e;
+            color: #fff;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        h2 {
+            color: #00d4ff;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input {
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid #00d4ff;
+            border-radius: 5px;
+            background: #16213e;
+            color: #fff;
+            flex: 1;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+        }
+
+        .btn-sub {
+            background: #00d4ff;
+            color: #000;
+        }
+
+        .btn-unsub {
+            background: #ff6b6b;
+            color: #fff;
+        }
+
+        .status {
+            padding: 15px;
+            background: #16213e;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #00d4ff;
+        }
+
+            .status.subscribed {
+                border-left-color: #00ff88;
+            }
+
+        .debug {
+            background: #2d2d44;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+
+        .price-item {
+            background: #16213e;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            display: flex;
+            justify-content: space-between;
+            border-left: 4px solid #00d4ff;
+        }
+
+        .symbol {
+            font-weight: bold;
+            color: #00d4ff;
+            font-size: 18px;
+        }
+
+        .bid {
+            color: #ff6b6b;
+        }
+
+        .ask {
+            color: #00ff88;
+        }
+
+        .time {
+            color: #888;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Market Data Live (JSON Test)</h2>
+
+        <div class="controls">
+            <input type="text" id="symbolInput" placeholder="Enter Symbol (e.g. EURUSD)" value="EURUSD">
+            <button class="btn-sub" onclick="subscribe()">Subscribe</button>
+            <button class="btn-unsub" onclick="unsubscribe()">Unsubscribe</button>
+        </div>
+
+        <div id="status" class="status">
+            <strong>Status:</strong> <span id="connectionStatus">Connecting...</span>
+        </div>
+
+        <div class="debug" id="debug">
+            <strong>Debug Log:</strong><br>
+        </div>
+
+        <div id="prices"></div>
+    </div>
+
+    <script>
+        function log(msg) {
+            console.log(msg);
+            const debug = document.getElementById("debug");
+            debug.innerHTML += new Date().toLocaleTimeString() + " - " + msg + "<br>";
+            debug.scrollTop = debug.scrollHeight;
+        }
+
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("/marketData") // MAKE SURE THIS MATCHES YOUR C# PORT
+            .withAutomaticReconnect()
+            .build();
+
+        connection.on("ReceivePrice", function (tick) {
+            // Log the RAW OBJECT to Console so you can see the JSON structure
+            console.log("RECEIVED JSON:", tick);
+
+            // NOTE: C# 'Symbol' usually becomes JS 'symbol' (camelCase) automatically
+            // If it is undefined, try tick.Symbol (PascalCase)
+            const sym = tick.symbol || tick.Symbol;
+            const bid = tick.bid || tick.Bid;
+            const ask = tick.ask || tick.Ask;
+
+            log("TICK: " + sym + " Bid=" + bid);
+
+            const div = document.getElementById("prices");
+            const timestamp = new Date().toLocaleTimeString();
+
+            // Handle DateTime string from C#
+            var tickTime = "N/A";
+            if (tick.timestamp || tick.Timestamp) {
+                tickTime = new Date(tick.timestamp || tick.Timestamp).toLocaleTimeString();
+            }
+
+            const html = '<div class="price-item">' +
+                '<span class="symbol">' + sym + '</span>' +
+                '<span class="bid">BID: ' + (bid ? bid.toFixed(5) : "0.00") + '</span>' +
+                '<span class="ask">ASK: ' + (ask ? ask.toFixed(5) : "0.00") + '</span>' +
+                '<span class="time">Received: ' + timestamp + ' | MT5: ' + tickTime + '</span>' +
+                '</div>';
+            div.innerHTML = html + div.innerHTML;
+
+            while (div.children.length > 30) {
+                div.removeChild(div.lastChild);
+            }
+        });
+
+        connection.on("Subscribed", function (symbol) {
+            log("SUBSCRIBED to: " + symbol);
+            document.getElementById("connectionStatus").innerHTML = "Connected - Subscribed to " + symbol;
+            document.getElementById("status").className = "status subscribed";
+        });
+
+        connection.on("Unsubscribed", function (symbol) {
+            log("UNSUBSCRIBED from: " + symbol);
+            document.getElementById("connectionStatus").innerHTML = "Connected - No subscriptions";
+        });
+
+        async function start() {
+            log("Attempting to connect...");
+            try {
+                await connection.start();
+                log("SignalR CONNECTED!");
+                document.getElementById("connectionStatus").innerHTML = "Connected - Click Subscribe!";
+            } catch (err) {
+                log("Connection ERROR: " + err.toString());
+                document.getElementById("connectionStatus").innerHTML = "Disconnected - Retrying...";
+                setTimeout(start, 5000);
+            }
+        }
+
+        connection.onreconnecting(function () {
+            log("Reconnecting...");
+            document.getElementById("connectionStatus").innerHTML = "Reconnecting...";
+        });
+
+        connection.onreconnected(function () {
+            log("Reconnected!");
+            document.getElementById("connectionStatus").innerHTML = "Connected";
+        });
+
+        connection.onclose(function () {
+            log("Connection CLOSED");
+            document.getElementById("connectionStatus").innerHTML = "Disconnected";
+        });
+
+        function subscribe() {
+            var sym = document.getElementById("symbolInput").value.trim().toUpperCase();
+            if (!sym) { alert("Please enter a symbol!"); return; }
+            log("Calling Subscribe for: " + sym);
+            connection.invoke("Subscribe", sym).catch(function (err) { log("Subscribe ERROR: " + err.toString()); });
+        }
+
+        function unsubscribe() {
+            var sym = document.getElementById("symbolInput").value.trim().toUpperCase();
+            log("Calling Unsubscribe for: " + sym);
+            connection.invoke("Unsubscribe", sym).catch(function (err) { log("Unsubscribe ERROR: " + err.toString()); });
+        }
+
+        start();
+    </script>
+</body>
+</html>

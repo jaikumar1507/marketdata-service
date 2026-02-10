@@ -1,0 +1,9 @@
+File: MarketData.Api.http
+````````
+@MarketData.Api_HostAddress = http://localhost:5135
+
+### SignalR Hub Endpoint (WebSocket - cannot test via HTTP)
+# The MarketHub is available at: {{MarketData.Api_HostAddress}}/marketData
+# Use the index.html client or SignalR client library to connect
+
+###
