@@ -1,0 +1,48 @@
+﻿//THIS HTML TAG IS FOR TESTING PURPOSES ONLY. IT CONNECTS TO THE SIGNALR HUB AND SUBSCRIBES TO EURUSD CANDLES, DISPLAYING THE RECEIVED DATA IN A PRE ELEMENT.
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SignalR MarketHub Test</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.5/signalr.min.js"></script>
+</head>
+<body>
+    <h2>SignalR Live Test</h2>
+    <button onclick="connect()">Connect</button>
+    <button onclick="subscribe()">Subscribe EURUSD</button>
+    <pre id="output"></pre>
+
+    <script>
+        let connection;
+
+        function connect() {
+            connection = new signalR.HubConnectionBuilder()
+                .withUrl("http://localhost:5135/marketHub")
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            connection.on("ReceiveCandle", data => {
+                document.getElementById("output").innerText += JSON.stringify(data) + "\n";
+            });
+
+            connection.start()
+                .then(() => {
+                    document.getElementById("output").innerText += "Connected\n";
+                })
+                .catch(err => {
+                    document.getElementById("output").innerText += "Connection Failed: " + err + "\n";
+                });
+        }
+
+        function subscribe() {
+            connection.invoke("Subscribe", "EURUSD")
+                .then(() => {
+                    document.getElementById("output").innerText += "Subscribed to EURUSD\n";
+                })
+                .catch(err => {
+                    document.getElementById("output").innerText += "Subscribe Failed: " + err + "\n";
+                });
+        }
+    </script>
+</body>
+</html>

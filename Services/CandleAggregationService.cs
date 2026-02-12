@@ -51,59 +51,52 @@ public class CandleAggregationService : BackgroundService
             0,
             DateTimeKind.Utc);
 
-        // 1️⃣ First candle
         if (!_current.TryGetValue(tick.Symbol, out var candle))
         {
             candle = NewCandle(tick, minute);
             _current[tick.Symbol] = candle;
 
-            await PushCandle(candle, isFinal: false);
+            await PushCandle(candle, false);
             return;
         }
 
-        // 2️⃣ Same minute → update live candle
         if (candle.Time == minute)
         {
             candle.High = Math.Max(candle.High, tick.Bid);
             candle.Low = Math.Min(candle.Low, tick.Bid);
             candle.Close = tick.Bid;
 
-            await PushCandle(candle, isFinal: false);
+            await PushCandle(candle, false);
             return;
         }
 
-        // 3️⃣ Minute changed → close candle
         await _repository.InsertAsync(candle);
 
-        await PushCandle(candle, isFinal: true);
+        await PushCandle(candle, true);
 
         _logger.LogInformation(
             "[CANDLE SAVED] {Symbol} {Time}",
             candle.Symbol,
             candle.Time);
 
-        // Start new candle
         var newCandle = NewCandle(tick, minute);
         _current[tick.Symbol] = newCandle;
 
-        await PushCandle(newCandle, isFinal: false);
+        await PushCandle(newCandle, false);
     }
 
-    // =========================
-    // PUSH TO SIGNALR
-    // =========================
     private async Task PushCandle(Candle1m candle, bool isFinal)
     {
         await _hub.Clients
-            .Group(candle.Symbol)
+            .Group($"{candle.Symbol}:1m")
             .SendAsync("ReceiveCandle", new
             {
-                symbol = candle.Symbol,
-                time = candle.Time,
-                open = candle.Open,
-                high = candle.High,
-                low = candle.Low,
-                close = candle.Close,
+                c = candle.Close,
+                h = candle.High,
+                l = candle.Low,
+                o = candle.Open,
+                t = candle.Time,
+                ticker = candle.Symbol,
                 isFinal
             });
     }

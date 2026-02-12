@@ -1,25 +1,32 @@
 ﻿using MarketData.Api.Services;
 using MarketData.Api.Infrastructure;
+using MarketData.Api.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Logging
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
-// Services
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<CandleRepository>();
-builder.Services.AddSignalR();
 builder.Services.AddSingleton<SymbolRegistry>();
 builder.Services.AddHostedService<Mt5TcpListener>();
 builder.Services.AddHostedService<CandleAggregationService>();
-builder.Services.AddHostedService<TickBroadcastService>(); // optional if still used
+builder.Services.AddHostedService<TickBroadcastService>();
+builder.Services.AddControllers();
 
 var app = builder.Build();
 
-app.MapHub<MarketData.Api.Hubs.MarketHub>("/marketHub");
+// ✅ Enable serving files from wwwroot
+app.UseStaticFiles();
 
+// SignalR Hub
+app.MapHub<MarketHub>("/marketHub");
+
+// Controllers
+app.MapControllers();
+
+// Test root
 app.MapGet("/", () => "MarketData API running");
 
 app.Run();
